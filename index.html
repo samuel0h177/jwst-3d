@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>James Webb Space Telescope — Interactive 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --gold:#ffcf6b;
+    --gold-deep:#c9911f;
+    --cyan:#6ad7ff;
+    --ink:#05060c;
+    --panel:rgba(11,15,28,0.55);
+    --panel-solid:rgba(8,11,22,0.92);
+    --line:rgba(255,255,255,0.08);
+    --text:#e7ecf5;
+    --muted:#9aa6bd;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--ink);
+    color:var(--text);
+    font-family:'Inter',system-ui,Segoe UI,Roboto,sans-serif;
+    overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  #scene{position:fixed;inset:0;}
+  #labels{position:fixed;inset:0;pointer-events:none;z-index:5;}
+
+  /* ---- Loading ---- */
+  #loader{
+    position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:18px;
+    background:radial-gradient(circle at 50% 40%,#0b1024 0%,#04050a 70%);
+    transition:opacity .8s ease; 
+  }
+  #loader.hide{opacity:0;pointer-events:none;}
+  .spinner{
+    width:54px;height:54px;border-radius:50%;
+    border:3px solid rgba(255,207,107,.18);
+    border-top-color:var(--gold);
+    animation:spin 1s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #loader p{color:var(--muted);font-size:13px;letter-spacing:.18em;text-transform:uppercase;}
+
+  /* ---- Panels ---- */
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:16px;
+    backdrop-filter:blur(16px) saturate(1.2);
+    -webkit-backdrop-filter:blur(16px) saturate(1.2);
+    box-shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+
+  /* ---- Title ---- */
+  #title{
+    position:fixed;top:22px;left:24px;z-index:10;max-width:380px;padding:18px 22px;
+  }
+  #title .eyebrow{
+    font-family:'Space Grotesk';font-size:11px;letter-spacing:.32em;text-transform:uppercase;
+    color:var(--gold);font-weight:500;
+  }
+  #title h1{
+    font-family:'Space Grotesk';font-weight:700;font-size:26px;line-height:1.08;margin-top:6px;
+    background:linear-gradient(92deg,#fff 0%,var(--gold) 70%,var(--gold-deep) 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  #title p{color:var(--muted);font-size:12.5px;margin-top:8px;line-height:1.5;}
+
+  /* ---- Info panel ---- */
+  #info{
+    position:fixed;top:22px;right:24px;z-index:10;width:330px;padding:20px 22px;
+    transition:transform .35s ease,opacity .35s ease;
+  }
+  #info .tag{
+    display:inline-block;font-family:'Space Grotesk';font-size:10.5px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--cyan);padding:3px 9px;border-radius:999px;
+    background:rgba(106,215,255,.1);border:1px solid rgba(106,215,255,.22);
+  }
+  #info h2{font-family:'Space Grotesk';font-weight:700;font-size:19px;margin-top:10px;}
+  #info .body{font-size:13px;line-height:1.6;color:#cdd5e6;margin-top:10px;}
+  #info ul{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:8px;}
+  #info li{font-size:12px;color:var(--muted);display:flex;gap:9px;align-items:flex-start;}
+  #info li b{color:var(--text);font-weight:500;}
+  #info li::before{content:"";flex:none;width:6px;height:6px;margin-top:6px;border-radius:50%;
+    background:linear-gradient(135deg,var(--gold),var(--gold-deep));box-shadow:0 0 8px rgba(255,207,107,.6);}
+
+  /* ---- Legend ---- */
+  #legend{
+    position:fixed;left:24px;bottom:24px;z-index:10;padding:12px;display:flex;flex-direction:column;gap:6px;
+  }
+  #legend .lhead{font-family:'Space Grotesk';font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:var(--muted);padding:4px 8px 6px;}
+  .leg-btn{
+    display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+    background:transparent;border:1px solid transparent;border-radius:10px;
+    color:var(--text);font-family:'Inter';font-size:13px;padding:8px 10px;cursor:pointer;
+    transition:all .2s ease;
+  }
+  .leg-btn:hover{background:rgba(255,255,255,.05);border-color:var(--line);}
+  .leg-btn.active{background:rgba(255,207,107,.1);border-color:rgba(255,207,107,.3);}
+  .leg-btn .dot{width:10px;height:10px;border-radius:3px;flex:none;box-shadow:0 0 8px currentColor;}
+  .leg-btn small{display:block;color:var(--muted);font-size:10.5px;}
+
+  /* ---- Controls ---- */
+  #controls{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10;
+    display:flex;gap:8px;padding:8px;
+  }
+  .ctrl{
+    font-family:'Space Grotesk';font-weight:500;font-size:12.5px;letter-spacing:.04em;
+    color:var(--text);background:rgba(255,255,255,.04);border:1px solid var(--line);
+    padding:9px 15px;border-radius:11px;cursor:pointer;transition:all .2s ease;
+    display:flex;align-items:center;gap:7px;
+  }
+  .ctrl:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18);}
+  .ctrl.on{background:linear-gradient(135deg,rgba(255,207,107,.22),rgba(201,145,31,.12));border-color:rgba(255,207,107,.45);color:#fff;}
+  .ctrl svg{width:14px;height:14px;}
+
+  /* ---- Hint ---- */
+  #hint{
+    position:fixed;bottom:24px;right:24px;z-index:10;font-size:11px;color:var(--muted);
+    text-align:right;line-height:1.7;
+  }
+  #hint kbd{
+    font-family:'Space Grotesk';background:rgba(255,255,255,.06);border:1px solid var(--line);
+    border-radius:5px;padding:1px 6px;font-size:10.5px;color:var(--text);
+  }
+
+  /* ---- Floating labels ---- */
+  .lbl{
+    font-family:'Space Grotesk';font-weight:500;font-size:11px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--text);white-space:nowrap;transform:translate(-50%,-50%);
+    padding:3px 9px;border-radius:999px;background:rgba(8,11,22,.7);border:1px solid rgba(255,255,255,.14);
+    box-shadow:0 4px 14px rgba(0,0,0,.4);transition:opacity .3s ease;
+    text-shadow:0 0 10px rgba(255,207,107,.25);
+  }
+  .lbl::before{
+    content:"";position:absolute;left:50%;top:100%;transform:translate(-50%,0);
+    width:1px;height:14px;background:linear-gradient(var(--line),transparent);
+  }
+  .lbl.dim{opacity:.25;}
+
+  @media (max-width:760px){
+    #title{max-width:62vw;top:14px;left:14px;padding:12px 14px;}
+    #title h1{font-size:18px;}
+    #info{display:none;}
+    #legend{display:none;}
+    #hint{display:none;}
+    #controls{flex-wrap:wrap;justify-content:center;max-width:92vw;}
+  }
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="spinner"></div>
+  <p>Deploying Telescope…</p>
+</div>
+
+<div id="scene"></div>
+<div id="labels"></div>
+
+<header id="title" class="panel">
+  <div class="eyebrow">Interactive 3D Model</div>
+  <h1>James Webb Space Telescope</h1>
+  <p>Explore the most powerful space telescope ever built. Drag to orbit, scroll to zoom, and tap any part to learn what it does.</p>
+</header>
+
+<aside id="info" class="panel">
+  <span class="tag" id="i-tag">Overview</span>
+  <h2 id="i-title">The Webb Observatory</h2>
+  <p class="body" id="i-body">Orbiting the Sun 1.5 million km from Earth at Lagrange point L2, JWST observes the cosmos in infrared light — revealing the very first galaxies, the birth of stars, and the atmospheres of distant worlds.</p>
+  <ul id="i-facts"></ul>
+</aside>
+
+<nav id="legend" class="panel">
+  <div class="lhead">Components</div>
+</nav>
+
+<div id="controls" class="panel">
+  <button class="ctrl" id="btn-rotate">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+    Auto-Orbit
+  </button>
+  <button class="ctrl" id="btn-explode">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6M12 16v6M2 12h6M16 12h6M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/></svg>
+    Exploded View
+  </button>
+  <button class="ctrl on" id="btn-labels">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h18M3 12h12M3 17h18"/></svg>
+    Labels
+  </button>
+  <button class="ctrl" id="btn-reset">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9"/><path d="M3 4v5h5"/></svg>
+    Reset View
+  </button>
+</div>
+
+<div id="hint">
+  <kbd>Drag</kbd> orbit &nbsp; <kbd>Scroll</kbd> zoom &nbsp; <kbd>Click</kbd> a part
+</div>
+
+<script type="importmap">
+{
+  "imports":{
+    "three":"https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ============================================================
+   1. RENDERER · SCENE · CAMERA
+   ============================================================ */
+const container = document.getElementById('scene');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05060c);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 2000);
+const HOME_POS = new THREE.Vector3(9.5, 5.5, 11);
+const HOME_TGT = new THREE.Vector3(0, 0.4, 0);
+camera.position.copy(HOME_POS);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+// Label renderer (overlay)
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+labelRenderer.domElement.style.position = 'absolute';
+labelRenderer.domElement.style.inset = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+document.getElementById('labels').appendChild(labelRenderer.domElement);
+
+// Environment map for crisp gold reflections
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// Controls
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 5;
+controls.maxDistance = 40;
+controls.target.copy(HOME_TGT);
+controls.autoRotateSpeed = 0.6;
+
+/* ============================================================
+   2. LIGHTING
+   ============================================================ */
+scene.add(new THREE.AmbientLight(0x33405f, 0.7));
+
+const sun = new THREE.DirectionalLight(0xfff1da, 2.4);
+sun.position.set(8, 12, 7);
+scene.add(sun);
+
+const rim = new THREE.DirectionalLight(0x6a86ff, 0.8);
+rim.position.set(-9, -3, -6);
+scene.add(rim);
+
+const goldKey = new THREE.PointLight(0xffcc88, 40, 30, 2);
+goldKey.position.set(0, 3, 6);
+scene.add(goldKey);
+
+/* ============================================================
+   3. STARFIELD
+   ============================================================ */
+function makeStars(count, radius, size){
+  const g = new THREE.BufferGeometry();
+  const pos = new Float32Array(count*3);
+  const col = new Float32Array(count*3);
+  const c = new THREE.Color();
+  for(let i=0;i<count;i++){
+    // distribute on a sphere shell
+    const u = Math.random(), v = Math.random();
+    const theta = 2*Math.PI*u, phi = Math.acos(2*v-1);
+    const r = radius*(0.7 + Math.random()*0.3);
+    pos[i*3]   = r*Math.sin(phi)*Math.cos(theta);
+    pos[i*3+1] = r*Math.sin(phi)*Math.sin(theta);
+    pos[i*3+2] = r*Math.cos(phi);
+    // tint: mostly white, some warm/cool
+    const t = Math.random();
+    if(t < 0.7) c.setHSL(0.6, 0.05, 0.7+Math.random()*0.3);
+    else if(t < 0.88) c.setHSL(0.1, 0.6, 0.7);   // warm
+    else c.setHSL(0.6, 0.5, 0.7);                 // cool blue
+    col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  g.setAttribute('color', new THREE.BufferAttribute(col,3));
+  const m = new THREE.PointsMaterial({ size, sizeAttenuation:true, vertexColors:true, transparent:true, depthWrite:false });
+  return new THREE.Points(g, m);
+}
+scene.add(makeStars(9000, 600, 1.1));
+scene.add(makeStars(1400, 400, 2.4));
+
+/* ============================================================
+   4. MATERIALS
+   ============================================================ */
+const matGold = new THREE.MeshStandardMaterial({
+  color:0xe7b558, metalness:1.0, roughness:0.30, envMapIntensity:1.25, emissive:0x000000
+});
+const matSecondary = new THREE.MeshStandardMaterial({
+  color:0xf0c46a, metalness:1.0, roughness:0.22, envMapIntensity:1.4, emissive:0x140d00, emissiveIntensity:0.5
+});
+const matStrut = new THREE.MeshStandardMaterial({ color:0x2b2f3a, metalness:0.9, roughness:0.4 });
+const matBackplane = new THREE.MeshStandardMaterial({ color:0x16181f, metalness:0.7, roughness:0.6 });
+const matISIM = new THREE.MeshStandardMaterial({ color:0x101419, metalness:0.5, roughness:0.7 });
+const matBus = new THREE.MeshStandardMaterial({ color:0xb7bcc6, metalness:0.85, roughness:0.45 });
+const matSolar = new THREE.MeshStandardMaterial({ color:0x1c2a52, metalness:0.4, roughness:0.5, emissive:0x0a1430, emissiveIntensity:0.4 });
+const matShield = new THREE.MeshStandardMaterial({
+  color:0xcbb89a, metalness:0.35, roughness:0.55,
+  transparent:true, opacity:0.42, side:THREE.DoubleSide, depthWrite:false, emissive:0x241a10, emissiveIntensity:0.25
+});
+
+/* ============================================================
+   5. BUILD THE TELESCOPE
+   ============================================================ */
+const telescope = new THREE.Group();
+scene.add(telescope);
+
+// registry of pickable meshes grouped by part key
+const pickGroups = { primary:[], secondary:[], isim:[], sunshield:[], bus:[] };
+
+// ---- 5a. PRIMARY MIRROR (18 hex segments, honeycomb radius 2 minus center) ----
+const ote = new THREE.Group();          // Optical Telescope Element
+const segSize = 0.92;
+const gap = 0.06;
+
+function hexShape(size){
+  const s = new THREE.Shape();
+  for(let i=0;i<6;i++){
+    const a = Math.PI/3*i + Math.PI/6; // pointy-top
+    const x = size*Math.cos(a), y = size*Math.sin(a);
+    i ? s.lineTo(x,y) : s.moveTo(x,y);
+  }
+  s.closePath();
+  return s;
+}
+const segGeo = new THREE.ExtrudeGeometry(hexShape(segSize), {
+  depth:0.14, bevelEnabled:true, bevelThickness:0.03, bevelSize:0.03, bevelSegments:1
+});
+segGeo.translate(0,0,-0.07);
+
+const R = 2; // honeycomb radius
+const sqrt3 = Math.sqrt(3);
+for(let q=-R;q<=R;q++){
+  for(let r=-R;r<=R;r++){
+    const s = -q-r;
+    if(Math.max(Math.abs(q),Math.abs(r),Math.abs(s)) > R) continue;
+    if(q===0 && r===0) continue; // 18 segments (drop center)
+    const x = (segSize+gap)*sqrt3*(q + r/2);
+    const y = (segSize+gap)*1.5*r;
+    const m = new THREE.Mesh(segGeo, matGold.clone());
+    // tiny individual tilt for the signature Webb look
+    m.rotation.x = (Math.random()-0.5)*0.05;
+    m.rotation.y = (Math.random()-0.5)*0.05;
+    m.position.set(x, y, 0);
+    m.userData.part = 'primary';
+    ote.add(m);
+    pickGroups.primary.push(m);
+  }
+}
+// dark backplane behind the segments
+const back = new THREE.Mesh(new THREE.CircleGeometry(segSize*R*1.9, 6), matBackplane);
+back.position.z = -0.18;
+back.rotation.z = Math.PI/6;
+ote.add(back);
+
+// ---- 5b. SECONDARY MIRROR on tripod struts ----
+const secondary = new THREE.Group();
+const secMirror = new THREE.Mesh(
+  new THREE.ExtrudeGeometry(hexShape(0.5), { depth:0.1, bevelEnabled:true, bevelSize:0.02, bevelThickness:0.02, bevelSegments:1 }),
+  matSecondary
+);
+secMirror.rotation.y = Math.PI;          // face the primary
+secMirror.position.z = 2.35;
+secMirror.userData.part = 'secondary';
+secondary.add(secMirror);
+pickGroups.secondary.push(secMirror);
+
+// tripod struts
+for(let i=0;i<3;i++){
+  const a = Math.PI/2 + i*Math.PI*2/3;
+  const ex = Math.cos(a)*segSize*R*1.5, ey = Math.sin(a)*segSize*R*1.5;
+  const from = new THREE.Vector3(ex, ey, 0.05);
+  const to   = new THREE.Vector3(0,0,2.35);
+  const dir = to.clone().sub(from);
+  const len = dir.length();
+  const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,len,8), matStrut);
+  cyl.position.copy(from.clone().add(to).multiplyScalar(0.5));
+  cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  secondary.add(cyl);
+}
+ote.add(secondary);
+
+// ---- 5c. ISIM (instrument module behind the primary) ----
+const isim = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.0, 1.1), matISIM);
+isim.position.set(0, 0, -0.95);
+isim.userData.part = 'isim';
+ote.add(isim);
+pickGroups.isim.push(isim);
+// detail fins on the ISIM
+for(let i=-1;i<=1;i+=2){
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08,1.6,0.7), matBackplane);
+  fin.position.set(i*1.1, 0, -0.95);
+  ote.add(fin);
+}
+
+ote.position.set(0, 2.7, 0);
+telescope.add(ote);
+
+// ---- 5d. SUNSHIELD (5 kite layers) ----
+const sunshield = new THREE.Group();
+function kiteShape(){
+  const s = new THREE.Shape();
+  s.moveTo(0, 3.4);
+  s.lineTo(-3.0, 0.2);
+  s.lineTo(0, -2.7);
+  s.lineTo(3.0, 0.2);
+  s.closePath();
+  return s;
+}
+const kiteGeo = new THREE.ShapeGeometry(kiteShape());
+kiteGeo.rotateX(-Math.PI/2);   // lay flat in XZ plane
+kiteGeo.center();
+const layers = [];
+for(let i=0;i<5;i++){
+  const m = new THREE.Mesh(kiteGeo, matShield.clone());
+  m.material.opacity = 0.30 + i*0.04;
+  m.userData.part = 'sunshield';
+  m.userData.baseY = (i-2)*0.16;
+  m.userData.explodeY = (i-2)*0.55;
+  m.position.y = m.userData.baseY;
+  m.scale.setScalar(1 - i*0.025);
+  sunshield.add(m);
+  layers.push(m);
+  pickGroups.sunshield.push(m);
+}
+sunshield.position.set(0, 0.1, 0);
+telescope.add(sunshield);
+
+// ---- 5e. SPACECRAFT BUS ----
+const busGroup = new THREE.Group();
+const bus = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 1.5), matBus);
+bus.userData.part = 'bus';
+busGroup.add(bus);
+pickGroups.bus.push(bus);
+// solar panels
+for(let i=-1;i<=1;i+=2){
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.2,0.05,0.95), matSolar);
+  panel.position.set(i*2.45, 0, 0);
+  busGroup.add(panel);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5,0.08,0.12), matBus);
+  arm.position.set(i*1.45,0,0);
+  busGroup.add(arm);
+}
+// high-gain antenna
+const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.22,0.4,12), matBus);
+ant.rotation.x = Math.PI/2;
+ant.position.set(0, 0.7, 0.9);
+busGroup.add(ant);
+const dish = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 8, 0, Math.PI*2, 0, Math.PI/2.4), matBus);
+dish.rotation.x = Math.PI/2;
+dish.position.set(0, 0.7, 1.12);
+busGroup.add(dish);
+
+busGroup.position.set(0, -2.5, 0);
+telescope.add(busGroup);
+
+/* ============================================================
+   6. FLOATING LABELS (CSS2D)
+   ============================================================ */
+function makeLabel(text, parent, offset){
+  const div = document.createElement('div');
+  div.className = 'lbl';
+  div.textContent = text;
+  const obj = new CSS2DObject(div);
+  obj.position.copy(offset);
+  parent.add(obj);
+  return div;
+}
+const lblPrimary   = makeLabel('Primary Mirror', ote, new THREE.Vector3(0, 3.4, 0.6));
+const lblSecondary = makeLabel('Secondary Mirror', secondary, new THREE.Vector3(0, 0, 3.1));
+const lblISIM      = makeLabel('ISIM', ote, new THREE.Vector3(-1.4, 1.5, -1.1));
+const lblShield    = makeLabel('Sunshield', sunshield, new THREE.Vector3(3.4, 0.3, 0));
+const lblBus       = makeLabel('Spacecraft Bus', busGroup, new THREE.Vector3(0, 1.0, 1.0));
+const allLabels = [lblPrimary, lblSecondary, lblISIM, lblShield, lblBus];
+
+/* ============================================================
+   7. COMPONENT DATA + INFO PANEL
+   ============================================================ */
+const DATA = {
+  primary:{
+    title:'Primary Mirror (OTE)',
+    tag:'Light Collection',
+    body:'The Optical Telescope Element is Webb\'s eye — a 6.5 m gold-coated beryllium mirror made of 18 hexagonal segments. It gathers faint infrared light from the most distant objects in the universe.',
+    facts:[['Diameter','6.5 m'],['Segments','18 hexagons'],['Coating','Gold (~100 nm)'],['Wavelength','0.6 – 28 µm IR']]
+  },
+  secondary:{
+    title:'Secondary Mirror',
+    tag:'Focusing',
+    body:'A 0.74 m hexagonal mirror held on three deployable struts. It catches the light bounced from the primary and sends it back through a hole to the science instruments behind the main mirror.',
+    facts:[['Diameter','0.74 m'],['Mount','Tripod struts'],['Function','Folded optical path']]
+  },
+  isim:{
+    title:'ISIM',
+    tag:'Science Instruments',
+    body:'The Integrated Science Instrument Module is Webb\'s heart — a cryogenic chamber holding four instruments: NIRCam, NIRSpec, MIRI and FGS/NIRISS. They detect, dissect and record the incoming infrared light.',
+    facts:[['Instruments','4'],['Temperature','≈ -233 °C'],['Contains','NIRCam · NIRSpec · MIRI · NIRISS']]
+  },
+  sunshield:{
+    title:'Sunshield',
+    tag:'Thermal Protection',
+    body:'Five hair-thin Kapton layers, each coated in aluminium, spread to the size of a tennis court. They block the Sun\'s heat so the mirror and instruments stay cold enough to see infrared light.',
+    facts:[['Layers','5 Kapton sheets'],['Size','~ 21 × 14 m'],['Cold side','≈ -233 °C'],['Hot side','≈ +85 °C']]
+  },
+  bus:{
+    title:'Spacecraft Bus',
+    tag:'Support Module',
+    body:'The warm "below-decks" of Webb. The bus supplies electrical power, pointing and attitude control, data handling and propulsion — and transmits observations to Earth from L2.',
+    facts:[['Power','Solar panels (~2 kW)'],['Downlink','To Deep Space Network'],['Orbit','Sun–Earth L2, 1.5 Mm away']]
+  }
+};
+const iTag = document.getElementById('i-tag');
+const iTitle = document.getElementById('i-title');
+const iBody = document.getElementById('i-body');
+const iFacts = document.getElementById('i-facts');
+
+function showInfo(key){
+  const d = DATA[key];
+  if(!d) return;
+  iTag.textContent = d.tag;
+  iTitle.textContent = d.title;
+  iBody.textContent = d.body;
+  iFacts.innerHTML = d.facts.map(f=>`<li><b>${f[0]}:</b> ${f[1]}</li>`).join('');
+}
+
+/* ============================================================
+   8. LEGEND BUILD
+   ============================================================ */
+const legend = document.getElementById('legend');
+const LEGEND_ITEMS = [
+  ['primary','Primary Mirror','#e7b558','Gold 18-segment optic'],
+  ['secondary','Secondary Mirror','#f0c46a','Folded light path'],
+  ['isim','ISIM Instruments','#8aa0c0','Cryogenic cameras'],
+  ['sunshield','Sunshield','#cbb89a','5 Kapton layers'],
+  ['bus','Spacecraft Bus','#b7bcc6','Power · comms · control']
+];
+LEGEND_ITEMS.forEach(([key,name,color,sub])=>{
+  const b = document.createElement('button');
+  b.className = 'leg-btn';
+  b.dataset.key = key;
+  b.innerHTML = `<span class="dot" style="background:${color};color:${color}"></span>
+                 <span>${name}<small>${sub}</small></span>`;
+  b.addEventListener('click', ()=> selectComponent(key, true));
+  legend.appendChild(b);
+});
+
+/* ============================================================
+   9. SELECTION + HIGHLIGHT
+   ============================================================ */
+const HILITE = 0x5a3d12;  // warm gold emissive boost
+let selected = null;
+
+function setHighlight(key){
+  Object.entries(pickGroups).forEach(([k, meshes])=>{
+    meshes.forEach(m=>{
+      m.material.emissive.setHex(k===key ? HILITE : 0x000000);
+      m.material.emissiveIntensity = k===key ? 1.0 : 0.0;
+    });
+  });
+  document.querySelectorAll('.leg-btn').forEach(b=>{
+    b.classList.toggle('active', b.dataset.key===key);
+  });
+}
+
+function selectComponent(key, focus=false){
+  selected = key;
+  setHighlight(key);
+  showInfo(key);
+  allLabels.forEach(l=> l.classList.add('dim'));
+  if(focus) smoothFocus(key);
+}
+
+// camera focus per component
+const FOCUS = {
+  primary:  { pos:new THREE.Vector3(5.5,4.5,7), tgt:new THREE.Vector3(0,2.7,0) },
+  secondary:{ pos:new THREE.Vector3(3.5,3.2,6), tgt:new THREE.Vector3(0,2.7,2.2) },
+  isim:     { pos:new THREE.Vector3(-4.5,3.0,5), tgt:new THREE.Vector3(0,2.7,-1) },
+  sunshield:{ pos:new THREE.Vector3(6.5,2.5,8), tgt:new THREE.Vector3(0,0.1,0) },
+  bus:      { pos:new THREE.Vector3(5,0.5,6), tgt:new THREE.Vector3(0,-2.5,0) }
+};
+function smoothFocus(key){
+  const f = FOCUS[key]; if(!f) return;
+  tweenCamera(f.pos, f.tgt, 900);
+}
+
+/* ============================================================
+   10. PICKING (raycaster)
+   ============================================================ */
+const ray = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const pickList = Object.values(pickGroups).flat();
+let downX=0, downY=0, dragging=false;
+
+renderer.domElement.addEventListener('pointerdown', e=>{
+  downX=e.clientX; downY=e.clientY; dragging=false;
+});
+renderer.domElement.addEventListener('pointermove', e=>{
+  if(Math.hypot(e.clientX-downX, e.clientY-downY) > 6) dragging=true;
+});
+renderer.domElement.addEventListener('pointerup', e=>{
+  if(dragging) return;
+  pointer.x = (e.clientX/innerWidth)*2-1;
+  pointer.y = -(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(pointer, camera);
+  const hits = ray.intersectObjects(pickList, false);
+  if(hits.length){
+    selectComponent(hits[0].object.userData.part, true);
+  }
+});
+
+/* ============================================================
+   11. CAMERA TWEEN
+   ============================================================ */
+let camTween = null;
+function tweenCamera(toPos, toTgt, dur=1000){
+  camTween = {
+    from:camera.position.clone(),
+    to:toPos.clone(),
+    fromTgt:controls.target.clone(),
+    toTgt:toTgt.clone(),
+    t0:performance.now(),
+    dur
+  };
+}
+
+/* ============================================================
+   12. UI BUTTONS
+   ============================================================ */
+const btnRotate  = document.getElementById('btn-rotate');
+const btnExplode = document.getElementById('btn-explode');
+const btnLabels  = document.getElementById('btn-labels');
+const btnReset   = document.getElementById('btn-reset');
+
+btnRotate.addEventListener('click', ()=>{
+  controls.autoRotate = !controls.autoRotate;
+  btnRotate.classList.toggle('on', controls.autoRotate);
+});
+let exploded = false;
+btnExplode.addEventListener('click', ()=>{
+  exploded = !exploded;
+  btnExplode.classList.toggle('on', exploded);
+});
+let labelsOn = true;
+btnLabels.addEventListener('click', ()=>{
+  labelsOn = !labelsOn;
+  btnLabels.classList.toggle('on', labelsOn);
+  allLabels.forEach(l=> l.style.display = labelsOn ? '' : 'none');
+});
+btnReset.addEventListener('click', ()=>{
+  selected = null;
+  setHighlight(null);
+  showInfo(null);
+  // restore overview copy
+  iTag.textContent='Overview';
+  iTitle.textContent='The Webb Observatory';
+  iBody.textContent='Orbiting the Sun 1.5 million km from Earth at Lagrange point L2, JWST observes the cosmos in infrared light — revealing the very first galaxies, the birth of stars, and the atmospheres of distant worlds.';
+  iFacts.innerHTML='';
+  allLabels.forEach(l=> l.classList.remove('dim'));
+  tweenCamera(HOME_POS, HOME_TGT, 900);
+});
+// clicking empty space deselects
+renderer.domElement.addEventListener('dblclick', ()=> btnReset.click());
+
+/* ============================================================
+   13. ANIMATION LOOP
+   ============================================================ */
+// explode offsets per group
+const oteOffset      = new THREE.Vector3(0, 2.4, 0);
+const busOffset      = new THREE.Vector3(0,-2.4, 0);
+const secOffset      = new THREE.Vector3(0, 0, 1.7);
+const oteBase   = ote.position.clone();
+const busBase   = busGroup.position.clone();
+const secBase   = secondary.position.clone();
+const _v = new THREE.Vector3();
+
+function lerpVec3(target, base, offset, on, k){
+  _v.copy(offset).multiplyScalar(on?1:0).add(base);
+  target.lerp(_v, k);
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = 1/60;
+
+  // explode animation
+  const k = 0.08;
+  lerpVec3(ote.position, oteBase, oteOffset, exploded, k);
+  lerpVec3(busGroup.position, busBase, busOffset, exploded, k);
+  lerpVec3(secondary.position, secBase, secOffset, exploded, k);
+  layers.forEach(l=>{
+    const target = exploded ? l.userData.explodeY : l.userData.baseY;
+    l.position.y += (target - l.position.y)*k;
+  });
+
+  // subtle gold shimmer
+  const t = performance.now()*0.001;
+  goldKey.intensity = 36 + Math.sin(t*1.5)*4;
+
+  // camera tween
+  if(camTween){
+    const p = Math.min((performance.now()-camTween.t0)/camTween.dur, 1);
+    const e = p<0.5 ? 2*p*p : 1-Math.pow(-2*p+2,2)/2; // easeInOutQuad
+    camera.position.lerpVectors(camTween.from, camTween.to, e);
+    controls.target.lerpVectors(camTween.fromTgt, camTween.toTgt, e);
+    if(p>=1) camTween = null;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+animate();
+
+/* ============================================================
+   14. RESIZE + STARTUP
+   ============================================================ */
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  labelRenderer.setSize(innerWidth, innerHeight);
+});
+
+// initial info + hide loader
+showInfo(null);
+iTag.textContent='Overview';
+iTitle.textContent='The Webb Observatory';
+iBody.textContent='Orbiting the Sun 1.5 million km from Earth at Lagrange point L2, JWST observes the cosmos in infrared light — revealing the very first galaxies, the birth of stars, and the atmospheres of distant worlds.';
+iFacts.innerHTML='';
+
+window.addEventListener('load', ()=>{
+  setTimeout(()=> document.getElementById('loader').classList.add('hide'), 500);
+});
+</script>
+</body>
+</html>
